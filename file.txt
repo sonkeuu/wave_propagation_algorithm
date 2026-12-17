@@ -1,0 +1,195 @@
+    using Grid = std::vector<double>;
+
+int indexOf(int x, int y) {
+    return y * NX + x;
+}
+    
+    Grid prev(NX * NY, 0.0);
+    Grid curr(NX * NY, 0.0);
+    Grid next(NX * NY, 0.0);
+
+    // 0 = powietrze, 1 = przeszkoda
+    std::vector<int> solid(NX * NY, 0);
+
+    // Zewnetrzne krawedzie pomieszczenia
+    for (int x = 0; x < NX; ++x) {
+        solid[indexOf(x, 0)] = 1;
+        solid[indexOf(x, NY - 1)] = 1;
+    }
+
+    for (int y = 0; y < NY; ++y) {
+        solid[indexOf(0, y)] = 1;
+        solid[indexOf(NX - 1, y)] = 1;
+    }
+
+    // Prostokatna przeszkoda w pomieszczeniu
+    for (int y = 25; y < 50; ++y) {
+        for (int x = 55; x < 60; ++x) {
+            solid[indexOf(x, y)] = 1;
+        }
+    }
+
+    // Zrodlo dzwieku
+    const int sx = 25;
+    const int sy = 40;
+
+    const double r = C * DT / DX;
+    const double r2 = r * r;
+
+    if (r > 1.0 / std::sqrt(2.0)) {
+        std::cerr << "Niestabilny krok czasu!\n";
+        return 1;
+    }
+
+    for (int n = 0; n < STEPS; ++n) {
+        const double t = n * DT;
+
+        for (int y = 1; y < NY - 1; ++y) {
+            for (int x = 1; x < NX - 1; ++x) {
+                const int i = indexOf(x, y);
+
+                if (solid[i]) {
+                    next[i] = 0.0;
+                    continue;
+                }
+
+                const double center = curr[i];
+
+                // Przyblizenie warunku sztywnej sciany:
+                // brak zmiany cisnienia w kierunku normalnym.
+                const double left =
+                    solid[indexOf(x - 1, y)]
+                    ? center : curr[indexOf(x - 1, y)];
+
+                const double right =
+                    solid[indexOf(x + 1, y)]
+                    ? center : curr[indexOf(x + 1, y)];
+
+                const double up =
+                    solid[indexOf(x, y - 1)]
+                    ? center : curr[indexOf(x, y - 1)];
+
+                const double down =
+                    solid[indexOf(x, y + 1)]
+                    ? center : curr[indexOf(x, y + 1)];
+
+                const double laplacian =
+                    left + right + up + down - 4.0 * center;
+
+                next[i] = 2.0 * center - prev[i]
+                    + r2 * laplacian;
+            }
+        }
+
+        // Wymuszenie sinusoidalne w punkcie zrodla
+        next[indexOf(sx, sy)] =
+            std::sin(2.0 * PI * FREQUENCY * t);
+
+        // Przesuniecie stanu o jeden krok czasu
+        prev.swap(curr);
+        curr.swap(next);
+    }
+
+    // Zapis pola cisnienia do CSV
+    std::ofstream file("pressure.csv");
+
+    for (int y = 0; y < NY; ++y) {
+        for (int x = 0; x < NX; ++x) {
+            if (x > 0) file << ',';
+            file << curr[indexOf(x, y)];
+        }
+        file << '\n';
+    }
+
+    file.close();
+
+    std::cout << "Symulacja zakonczona.\n";
+    std::cout << "Wynik zapisano w pressure.csv\n";
+
+    return 0;
+}
+
+
+
+
+
+
+
+
+
+
+#include "obliczenia.h"
+#include <math.h>
+
+int __cdecl generateWave(unsigned char* obraz, int szerokosc, int wysokosc, int klatka, double krokCzasu, double rozmiarPiksela,
+    double czestotliwosc, double predkoscDzwieku) {
+
+    if (obraz == 0 || szerokosc <= 0 || wysokosc <= 0 || klatka < 0 || krokCzasu <= 0.0 || rozmiarPiksela <= 0.0 ||
+        czestotliwosc <= 0.0 || predkoscDzwieku <= 0.0) {
+        return 1;
+    }
+
+    double pi = 3.1416;
+    double czas = klatka * krokCzasu; // tu czas symulacji
+    double midX = (szerokosc - 1) / 2.0;
+    double midY = (wysokosc - 1) / 2.0;
+    double dlugoscTlumienia = 5.0; // to co szarzeje - w metrach
+
+    for (int y = 0; y < wysokosc; ++y) {
+        for (int x = 0; x < szerokosc; ++x) {
+
+            double dx = (x - midX) * rozmiarPiksela;
+            double dy = (y - midY) * rozmiarPiksela;
+
+            double odleglosc = sqrt(dx * dx + dy * dy);
+            double faza = 2.0 * pi * czestotliwosc * (czas - odleglosc / predkoscDzwieku);
+            double tlumienie = exp(-odleglosc / dlugoscTlumienia);
+            double cisnienie = sin(faza) * tlumienie;
+
+    ////        // cisnienie [-1, 1]
+    ////        // jasnosc piksela [0, 255] - tu mapowanie
+
+            int jasnosc = (int)(128.0 + 127.0 * cisnienie);
+            if (jasnosc < 0) jasnosc = 0;
+            if (jasnosc > 255) jasnosc = 255;
+
+            obraz[y * szerokosc + x] = (unsigned char)jasnosc;
+        }
+    }
+
+    //double promien = klatka;
+
+    // Przechodzimy po wszystkich k¹tach okrêgu
+    //for (double kat = 0.0; kat < 2.0 * pi; kat += 0.001) {
+
+    //    // Równanie okrêgu z wykorzystaniem sinusa i cosinusa
+    //    int x = (int)(midX + promien * cos(kat));
+    //    int y = (int)(midY + promien * sin(kat));
+
+    //    // Sprawdzamy, czy piksel znajduje siê w obrazie
+    //    if (x >= 0 && x < szerokosc && y >= 0 && y < wysokosc) {
+
+    //        double dx = (x - midX) * rozmiarPiksela;
+    //        double dy = (y - midY) * rozmiarPiksela;
+
+    //        double odleglosc = sqrt(dx * dx + dy * dy);
+
+    //        double faza = 2.0 * pi * czestotliwosc * (czas - odleglosc / predkoscDzwieku);
+
+    //        double tlumienie = exp(-odleglosc / dlugoscTlumienia);
+
+    //        double cisnienie = sin(faza) * tlumienie;
+
+    //        // Ustawienie koloru piksela na czarny
+    //        int indeks = (y * szerokosc + x) * 3;
+
+    //        obraz[indeks] = 0;
+    //        obraz[indeks + 1] = 1;
+    //        obraz[indeks + 2] = 1;
+    //    }
+    //}
+
+
+
+    return 0;
+}

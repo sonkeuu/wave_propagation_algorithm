@@ -1,0 +1,336 @@
+﻿//#include <iostream>
+//
+//extern "C" long long suma_asm(long long a, long long b);
+//
+//int main()
+//{
+//    long long a = 15;
+//    long long b = 27;
+//
+//    long long wynik = suma_asm(a, b);
+//
+//    std::cout << "Wynik z asemblera: "
+//        << wynik << '\n';
+//
+//    return 0;
+//}
+
+
+#include <cmath>
+#include <fstream>
+#include <iostream>
+#include <vector>
+#include <thread>
+#include <opencv2/opencv.hpp>
+
+extern "C" void changePixel(unsigned char* dane, int indeks);
+
+
+void setRange(unsigned char* dane, int poczatek, int koniec) {
+    for (int i = poczatek; i < koniec; i++) {
+        changePixel(dane, i);
+    }
+}
+
+int NX = 640;
+int NY = 480;
+const int ms = 15;
+
+double C = 343.0; // predkosc dzwieku około
+double DX = 0.05; // 5 cm
+double DT = 0.0001; // tu czas
+double FREQUENCY = 500.0;
+double PI = 3.1416;
+
+
+
+int main() {
+
+   unsigned int liczbaWatkow = std::thread::hardware_concurrency();
+
+    if (liczbaWatkow == 0)
+        liczbaWatkow = 1;
+
+    std::cout << "Wątki: " << liczbaWatkow << std::endl;
+
+    // wizualizacja
+
+ /*   for (int i = 0; i < 300; i++) {
+
+        cv::Mat im = cv::Mat::zeros(NY, NX, CV_8UC3);
+        im(cv::Rect(NY/2, NX/2, 5, 5)) = cv::Scalar(255, 255, 255);
+        im(cv::Rect(i, i, 5, 5)) = cv::Scalar(255, 255, 255);
+        cv::imshow("im", im);
+        cv::waitKey(ms);
+    }*/
+
+    // wizualizacja
+
+    for (int i = 0; i < 300; i++) {
+
+        cv::Mat im = cv::Mat::zeros(NY, NX, CV_8UC1);
+
+        int liczbaPikseli = NX * NY;
+        int ileNaWatek = liczbaPikseli / liczbaWatkow;
+        int reszta = liczbaPikseli % liczbaWatkow;
+
+        std::vector<std::thread> watki;
+        int poczatek = 0;
+
+        for (int i = 0; i < liczbaWatkow; i++) {
+
+            int ile = ileNaWatek + (i < reszta ? 1 : 0);
+            int koniec = poczatek + ile;
+
+            watki.emplace_back(setRange, im.data, poczatek, koniec);
+            poczatek = koniec;
+        }
+
+        for (auto& w : watki) {
+            w.join();
+        }
+
+        //changePixel(im.data, (NY / 2) * NX + (NX / 2));
+
+        //cv::circle(im, cv::Point(NX / 2, NY / 2), i, cv::Scalar(255, 255, 255), 2);
+
+        cv::imshow("im", im);
+        cv::waitKey(ms);
+    }
+
+    return 0;
+}
+
+
+
+
+
+
+//#include <iostream>
+//
+//extern "C" long long suma_asm(long long a, long long b);
+//
+//int main()
+//{
+//    long long a = 15;
+//    long long b = 27;
+//
+//    long long wynik = suma_asm(a, b);
+//
+//    std::cout << "Wynik z asemblera: "
+//        << wynik << '\n';
+//
+//    return 0;
+//}
+
+
+#include <cmath>
+#include <fstream>
+#include <iostream>
+#include <vector>
+#include <thread>
+#include <chrono>
+#include <sstream>
+#include <string>
+#include <opencv2/opencv.hpp>
+#include "dll/obliczenia.h"
+
+extern "C" void changePixel(unsigned char* dane, int indeks);
+
+
+void setRange(unsigned char* dane, int poczatek, int koniec) {
+    for (int i = poczatek; i < koniec; i++) {
+        changePixel(dane, i);
+    }
+}
+
+void setRangeCpp(unsigned char* dane, int poczatek, int koniec) {
+    for (int i = poczatek; i < koniec; ++i) dane[i] = 255;
+}
+
+int NX = 640;
+int NY = 480;
+const int ms = 15;
+
+double C = 343.0; // predkosc dzwieku oko�o
+double DX = 0.05; // 5 cm
+double DT = 0.0001; // tu czas
+double FREQUENCY = 500.0;
+double PI = 3.1416;
+
+double zmierzWersje(void (*funkcja)(unsigned char*, int, int),unsigned char* buforPomiaru,int pikselePomiaru,
+    unsigned int liczbaWatkow,int powtorzeniaPomiaru)
+{
+    const auto start = std::chrono::steady_clock::now();
+
+    for (int powtorzenie = 0; powtorzenie < powtorzeniaPomiaru; ++powtorzenie) {
+
+        std::vector<std::thread> watki;
+        int poczatek = 0;
+
+        const int naWatek = pikselePomiaru / static_cast<int>(liczbaWatkow);
+        const int reszta = pikselePomiaru % static_cast<int>(liczbaWatkow);
+
+        for (unsigned int i = 0; i < liczbaWatkow; ++i) {
+
+            const int ile = naWatek + (i < static_cast<unsigned int>(reszta) ? 1 : 0);
+            const int koniec = poczatek + ile;
+
+            watki.emplace_back(funkcja, buforPomiaru, poczatek, koniec);
+            poczatek = koniec;
+        }
+
+        for (auto& watek : watki) {
+            watek.join();
+        }
+    }
+
+    const auto koniec = std::chrono::steady_clock::now();
+    return std::chrono::duration<double, std::milli>(koniec - start).count();
+}
+
+bool wczytajCisnienie(const char* nazwaPliku, std::vector<double>& probki)
+{
+    std::ifstream plik(nazwaPliku);
+    if (!plik)
+        return false;
+
+    std::string wiersz;
+    while (std::getline(plik, wiersz)) {
+        std::stringstream strumien(wiersz);
+        std::string wartosc;
+
+        while (std::getline(strumien, wartosc, ',')) {
+            try {
+                size_t koniec = 0;
+                const double probka = std::stod(wartosc, &koniec);
+                if (koniec != wartosc.size())
+                    return false;
+                probki.push_back(probka);
+            }
+
+            catch (const std::exception&) {
+                return false;
+            }
+        }
+    }
+
+    return !probki.empty();
+}
+
+
+int main() {
+
+    // cisnienie
+
+    std::vector<double> probkiCisnienia;
+
+    double rmsCisnienia = 0.0;
+
+    if (wczytajCisnienie("pressure.csv", probkiCisnienia) &&
+        obliczRMSCisnienia(probkiCisnienia.data(), static_cast<int>(probkiCisnienia.size()), &rmsCisnienia) == 0) {
+        std::cout << "RMS cisnienia z pressure.csv: " << rmsCisnienia << std::endl;
+    }
+    else {
+        std::cerr << "Nie udalo sie wczytac lub przeanalizowac pressure.csv" << std::endl;
+    }
+
+    // Pomiar czasu 
+
+    int powtorzeniaPomiaru = 1;
+    int pikselePomiaru = NX * NY;
+
+    unsigned int liczbaWatkow = std::thread::hardware_concurrency();
+    //unsigned int liczbaWatkow = 10;
+
+    if (liczbaWatkow == 0) liczbaWatkow = 1;
+
+    std::vector<unsigned char> buforPomiaru(pikselePomiaru, 0);
+
+    const double czasCpp = zmierzWersje(setRangeCpp, buforPomiaru.data(), pikselePomiaru, liczbaWatkow, powtorzeniaPomiaru);
+    const double czasAsm = zmierzWersje(setRange, buforPomiaru.data(), pikselePomiaru, liczbaWatkow, powtorzeniaPomiaru);
+
+    std::cout << "C++: " << czasCpp << " ms (" << powtorzeniaPomiaru << " powtorzen), wątki: " << liczbaWatkow << std::endl;
+    std::cout << "ASM: " << czasAsm << " ms (" << powtorzeniaPomiaru << " powtorzen) , wątki: " << liczbaWatkow << std::endl;
+
+    powtorzeniaPomiaru = 10;
+
+    const double czasCpp1 = zmierzWersje(setRangeCpp, buforPomiaru.data(), pikselePomiaru, liczbaWatkow, powtorzeniaPomiaru);
+    const double czasAsm1 = zmierzWersje(setRange, buforPomiaru.data(), pikselePomiaru, liczbaWatkow, powtorzeniaPomiaru);
+
+    std::cout << "\nC++: " << czasCpp1 << " ms (" << powtorzeniaPomiaru << " powtorzen), wątki: " << liczbaWatkow << std::endl;
+    std::cout << "ASM: " << czasAsm1 << " ms (" << powtorzeniaPomiaru << " powtorzen) , wątki: " << liczbaWatkow << std::endl;
+
+    powtorzeniaPomiaru = 1;
+    liczbaWatkow = 10;
+
+    const double czasCpp2 = zmierzWersje(setRangeCpp, buforPomiaru.data(), pikselePomiaru, liczbaWatkow, powtorzeniaPomiaru);
+    const double czasAsm2 = zmierzWersje(setRange, buforPomiaru.data(), pikselePomiaru, liczbaWatkow, powtorzeniaPomiaru);
+
+    std::cout << "\nC++: " << czasCpp2 << " ms (" << powtorzeniaPomiaru << " powtorzen), wątki: " << liczbaWatkow << std::endl;
+    std::cout << "ASM: " << czasAsm2 << " ms (" << powtorzeniaPomiaru << " powtorzen) , wątki: " << liczbaWatkow << std::endl;
+
+    liczbaWatkow = 10;
+    powtorzeniaPomiaru = 10;
+
+    const double czasCpp3 = zmierzWersje(setRangeCpp, buforPomiaru.data(), pikselePomiaru, liczbaWatkow, powtorzeniaPomiaru);
+    const double czasAsm3 = zmierzWersje(setRange, buforPomiaru.data(), pikselePomiaru, liczbaWatkow, powtorzeniaPomiaru);
+
+    std::cout << "\nC++: " << czasCpp3 << " ms (" << powtorzeniaPomiaru << " powtorzen), wątki: " << liczbaWatkow << std::endl;
+    std::cout << "ASM: " << czasAsm3 << " ms (" << powtorzeniaPomiaru << " powtorzen) , wątki: " << liczbaWatkow << std::endl;
+
+
+  /* unsigned int liczbaWatkow = std::thread::hardware_concurrency();
+
+    if (liczbaWatkow == 0)
+        liczbaWatkow = 1;*/
+
+    std::cout << "W�tki: " << liczbaWatkow << std::endl;
+
+    // wizualizacja
+
+ /*   for (int i = 0; i < 300; i++) {
+
+        cv::Mat im = cv::Mat::zeros(NY, NX, CV_8UC3);
+        im(cv::Rect(NY/2, NX/2, 5, 5)) = cv::Scalar(255, 255, 255);
+        im(cv::Rect(i, i, 5, 5)) = cv::Scalar(255, 255, 255);
+        cv::imshow("im", im);
+        cv::waitKey(ms);
+    }*/
+
+    // wizualizacja
+
+    for (int i = 0; i < 300; i++) {
+
+        cv::Mat im = cv::Mat::zeros(NY, NX, CV_8UC1);
+
+        int liczbaPikseli = NX * NY;
+        int ileNaWatek = liczbaPikseli / liczbaWatkow;
+        int reszta = liczbaPikseli % liczbaWatkow;
+
+        std::vector<std::thread> watki;
+        int poczatek = 0;
+
+        for (int i = 0; i < liczbaWatkow; i++) {
+
+            int ile = ileNaWatek + (i < reszta ? 1 : 0);
+            int koniec = poczatek + ile;
+
+            watki.emplace_back(setRange, im.data, poczatek, koniec);
+            poczatek = koniec;
+        }
+
+        for (auto& w : watki) {
+            w.join();
+        }
+
+        //changePixel(im.data, (NY / 2) * NX + (NX / 2));
+
+        //cv::circle(im, cv::Point(NX / 2, NY / 2), i, cv::Scalar(255, 255, 255), 2);
+
+        //cv::imshow("im", im);
+        //cv::waitKey(ms);
+    }
+
+    return 0;
+}
