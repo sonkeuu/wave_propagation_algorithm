@@ -2,13 +2,55 @@
 #include <math.h>
 #include <stddef.h>
 
-static void setBlackPixel(unsigned char* image, int width, int height, int x, int y, unsigned char jasnosc)
+static void setBlackPixel(unsigned char* image, int width, int height, int x, int y, 
+    unsigned char alpha, double radius, unsigned char kolor)
 {
     if (x < 0 || x >= width || y < 0 || y >= height) {
         return;
     }
 
-    image[(size_t)y * (size_t)width + (size_t)x] = 0;
+    if (alpha == 0) {
+        return;
+    }
+
+
+    //image[(size_t)y * (size_t)width + (size_t)x] = 0;
+
+    size_t index = ((size_t)y * (size_t)width + (size_t)x) * 4;
+
+    //if ( 
+    //    x == (width - 1) / 2.0 &&
+    //    y == (height - 1) / 2.0 &&
+    //    //image[index] == 0 &&
+    //    //image[index + 1] == 0 &&
+    //    //image[index + 2] == 0 &&
+    //    image[index + 3] >= alpha)
+    //{
+    //    return;
+    //}
+
+    //image[index] = kolor;      // Blue
+    //image[index + 1] = kolor;      // Green
+    //image[index + 2] = kolor;      // Red
+    //image[index + 3] = alpha;  // Alpha
+
+    double srcA = alpha / 255.0;
+    double dstA = image[index + 3] / 255.0;
+
+    double outA = srcA + dstA * (1.0 - srcA);
+
+    if (outA <= 0.0)
+        return;
+
+    for (int c = 0; c < 3; ++c) {
+        double wynik =
+            (kolor * srcA +
+                image[index + c] * dstA * (1.0 - srcA)) / outA;
+
+        image[index + c] = (unsigned char)lround(wynik);
+    }
+
+    image[index + 3] = (unsigned char)lround(outA * 255.0);
 }
 
 static void drawRing(
@@ -18,12 +60,13 @@ static void drawRing(
     double centerX,
     double centerY,
     double radius, 
-    unsigned char jasnosc)
+    unsigned char alpha,
+    unsigned char kolor)
 {
     const double pi = 3.1416;
 
     if (radius < 0.5) {
-        setBlackPixel(image, width, height, (int)lround(centerX), (int)lround(centerY), jasnosc);
+        setBlackPixel(image, width, height, (int)lround(centerX), (int)lround(centerY), alpha, radius, kolor);
         return;
     }
 
@@ -54,7 +97,7 @@ static void drawRing(
             for (double angle = 0.0; angle < 2.0 * pi; angle += angleStep) {
                 const int x = (int)lround(sourceX + radius * cos(angle));
                 const int y = (int)lround(sourceY + radius * sin(angle));
-                setBlackPixel(image, width, height, x, y, jasnosc);
+                setBlackPixel(image, width, height, x, y, alpha, radius, kolor);
             }
         }
     }
@@ -77,8 +120,12 @@ int __cdecl generateWave(
         return 1;
     }
 
-    const int poziomJasnosci = klatka / 2;
-    const unsigned char jasnosc = (unsigned char)(poziomJasnosci < 255 ? poziomJasnosci : 255);
+    const unsigned char kolory[7] = {
+    0, 43, 85, 128, 170, 213, 255
+    };
+
+    //const int poziomJasnosci = klatka / 2;
+    //const unsigned char alpha = (unsigned char)(poziomJasnosci < 255 ? poziomJasnosci : 255);
 
     (void)czestotliwosc;
 
@@ -87,6 +134,18 @@ int __cdecl generateWave(
     const double time = (double)klatka * krokCzasu;
     const double radius = time * predkoscDzwieku / rozmiarPiksela;
 
-    drawRing(obraz, szerokosc, wysokosc, centerX, centerY, radius, jasnosc);
+    int poziomAlpha = 256 - (int)lround(radius/2.0);
+
+    if (poziomAlpha < 0) poziomAlpha = 0;
+    if (poziomAlpha > 255) poziomAlpha = 255;
+
+    const unsigned char alpha = (unsigned char)poziomAlpha;
+
+    const double pikseleNaStopien = 2.0;
+    int krok = (int)(radius / pikseleNaStopien) % 12;
+    int numerKoloru = krok <= 6 ? krok : 12 - krok;
+    unsigned char kolor = kolory[numerKoloru];
+
+    drawRing(obraz, szerokosc, wysokosc, centerX, centerY, radius, alpha, kolor);
     return 0;
 }

@@ -22,6 +22,27 @@ void setRangeCpp(unsigned char* dane, int poczatek, int koniec) {
     }
 }
 
+cv::Mat applyAlpha(const cv::Mat& obraz)
+{
+    cv::Mat wynik(obraz.rows, obraz.cols, CV_8UC3);
+
+    for (int y = 0; y < obraz.rows; ++y) {
+        for (int x = 0; x < obraz.cols; ++x) {
+
+            cv::Vec4b piksel = obraz.at<cv::Vec4b>(y, x);
+            unsigned char alpha = piksel[3];
+
+            for (int c = 0; c < 3; ++c) {
+
+                wynik.at<cv::Vec3b>(y, x)[c] =
+                    (piksel[c] * alpha + 255 * (255 - alpha)) / 255;
+            }
+        }
+    }
+
+    return wynik;
+}
+
 int NX = 640;
 int NY = 480;
 const int ms = 15;
@@ -110,29 +131,8 @@ int main() {
     std::cout << "\nC++: " << czasCpp3 << " ms (" << powtorzeniaPomiaru << " powtorzen), watki: " << liczbaWatkow << std::endl;
     std::cout << "ASM: " << czasAsm3 << " ms (" << powtorzeniaPomiaru << " powtorzen) , watki: " << liczbaWatkow << std::endl;
 
-
-  /* unsigned int liczbaWatkow = std::thread::hardware_concurrency();
-
-    if (liczbaWatkow == 0)
-        liczbaWatkow = 1;*/
-
-    //std::cout << "Watki: " << liczbaWatkow << std::endl;
-
-    // wizualizacja
-
- /*   for (int i = 0; i < 300; i++) {
-
-        cv::Mat im = cv::Mat::zeros(NY, NX, CV_8UC3);
-        im(cv::Rect(NY/2, NX/2, 5, 5)) = cv::Scalar(255, 255, 255);
-        im(cv::Rect(i, i, 5, 5)) = cv::Scalar(255, 255, 255);
-        cv::imshow("im", im);
-        cv::waitKey(ms);
-    }*/
-
-    // Tu wizualizacja fali liczona przez DLL
-
-    // White one-channel canvas is kept between frames so black rings accumulate.
-    cv::Mat im(NY, NX, CV_8UC1, cv::Scalar(255));
+// wizualizacja 
+    cv::Mat im(NY, NX, CV_8UC4, cv::Scalar(255, 255, 255, 255));
 
     for (int numerKlatki = 0; ; ++numerKlatki) {
 
@@ -143,7 +143,11 @@ int main() {
             return 1;
         }
 
-        cv::imshow("Fala akustyczna", im);
+        //cv::imshow("Fala akustyczna", im);
+
+        cv::Mat wynik = applyAlpha(im);
+
+        cv::imshow("Fala akustyczna", wynik);
 
         const int key = cv::waitKey(ms);
         if (key == 27 ||
