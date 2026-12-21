@@ -22,9 +22,10 @@ void setRangeCpp(unsigned char* dane, int poczatek, int koniec) {
     }
 }
 
+// niewektorowe
 cv::Mat applyAlpha(const cv::Mat& obraz)
 {
-    cv::Mat wynik(obraz.rows, obraz.cols, CV_8UC3);
+    cv::Mat wynik(obraz.rows, obraz.cols, CV_8UC4);
 
     for (int y = 0; y < obraz.rows; ++y) {
         for (int x = 0; x < obraz.cols; ++x) {
@@ -43,13 +44,70 @@ cv::Mat applyAlpha(const cv::Mat& obraz)
     return wynik;
 }
 
-int NX = 640;
-int NY = 480;
-const int ms = 15;
+cv::Mat applyAlphaSIMD(const cv::Mat& obraz)
+{
+    cv::Mat bgra(obraz.rows, obraz.cols, CV_8UC4);
+
+    const __m128i zero = _mm_setzero_si128();
+    const __m128i max = _mm_set1_epi16(255);
+    const __m128i jeden = _mm_set1_epi16(1);
+
+    auto mieszaj = [&](__m128i piksele) {
+
+        __m128i alpha = _mm_shufflelo_epi16(piksele, _MM_SHUFFLE(3, 3, 3, 3));
+        alpha = _mm_shufflehi_epi16(alpha, _MM_SHUFFLE(3, 3, 3, 3));
+
+        __m128i odwrotna = _mm_sub_epi16(max, alpha);
+        __m128i wynik = _mm_add_epi16(_mm_mullo_epi16(piksele, alpha), _mm_mullo_epi16(max, odwrotna));
+
+        return _mm_srli_epi16( _mm_add_epi16( _mm_add_epi16(wynik, jeden), _mm_srli_epi16(wynik, 8)), 8);
+        };
+
+    for (int y = 0; y < obraz.rows; ++y)
+    {
+        const cv::Vec4b* src = obraz.ptr<cv::Vec4b>(y);
+        cv::Vec4b* dst = bgra.ptr<cv::Vec4b>(y);
+
+        int x = 0;
+
+        for (; x + 3 < obraz.cols; x += 4)
+        {
+            __m128i dane = _mm_loadu_si128(
+                reinterpret_cast<const __m128i*>(src + x));
+
+            __m128i dol = _mm_unpacklo_epi8(dane, zero);
+            __m128i gora = _mm_unpackhi_epi8(dane, zero);
+
+            dol = mieszaj(dol);
+            gora = mieszaj(gora);
+
+            __m128i wynik = _mm_packus_epi16(dol, gora);
+
+            _mm_storeu_si128(
+                reinterpret_cast<__m128i*>(dst + x), wynik);
+        }
+
+        for (; x < obraz.cols; ++x) {
+
+            int alpha = src[x][3];
+            for (int c = 0; c < 4; ++c)
+                dst[x][c] = static_cast<unsigned char>((src[x][c] * alpha + 255 * (255 - alpha)) / 255);
+        }
+    }
+
+    cv::Mat wynik;
+    cv::cvtColor(bgra, wynik, cv::COLOR_BGRA2BGR);
+    return wynik;
+}
+
+//zmienne
+int width = 640;
+int height = 480;
+const int ms = 10;
 
 double C = 343.0; // predkosc dzwieku okolo
 double DX = 0.05; // 5 cm
-double DT = 0.0001; // tu czas
+double DT = 0.001; // tu czas
 double FREQUENCY = 500.0;
 double PI = 3.1416;
 
@@ -90,7 +148,7 @@ int main() {
     // Pomiar czasu 
 
     int powtorzeniaPomiaru = 1;
-    int pikselePomiaru = NX * NY;
+    int pikselePomiaru = width * height;
 
     unsigned int liczbaWatkow = std::thread::hardware_concurrency();
     //unsigned int liczbaWatkow = 10;
@@ -132,11 +190,18 @@ int main() {
     std::cout << "ASM: " << czasAsm3 << " ms (" << powtorzeniaPomiaru << " powtorzen) , watki: " << liczbaWatkow << std::endl;
 
 // wizualizacja 
-    cv::Mat im(NY, NX, CV_8UC4, cv::Scalar(255, 255, 255, 255));
+    cv::Mat im(height, width, CV_8UC4, cv::Scalar(255, 255, 255, 255));
+
+    //const double centerX = (width - 1) / 2.0;
+    //const double centerY = (height - 1) / 2.0;
+    const double centerX = 200;
+    const double centerY = 150;
+
 
     for (int numerKlatki = 0; ; ++numerKlatki) {
 
-        const int status = generateWave(im.data, NX, NY, numerKlatki, DT, DX, FREQUENCY, C);
+        const int status = generateWave(im.data, width, height, numerKlatki, DT, DX, FREQUENCY, C, centerX, centerY);
+        const double czasCpp3 = measureTime(drawRings(), buforPomiaru.data(), pikselePomiaru, liczbaWatkow, powtorzeniaPomiaru);
 
         if (status != 0) {
             std::cerr << "Blad obliczania klatki" << std::endl;
@@ -145,7 +210,7 @@ int main() {
 
         //cv::imshow("Fala akustyczna", im);
 
-        cv::Mat wynik = applyAlpha(im);
+        cv::Mat wynik = applyAlphaSIMD(im);
 
         cv::imshow("Fala akustyczna", wynik);
 
