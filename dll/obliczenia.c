@@ -43,10 +43,7 @@ static void setBlackPixel(unsigned char* image, int width, int height, int x, in
         return;
 
     for (int c = 0; c < 3; ++c) {
-        double wynik =
-            (kolor * srcA +
-                image[index + c] * dstA * (1.0 - srcA)) / outA;
-
+        double wynik = (kolor * srcA + image[index + c] * dstA * (1.0 - srcA)) / outA;
         image[index + c] = (unsigned char)lround(wynik);
     }
 
@@ -101,6 +98,45 @@ static void drawRing(
             }
         }
     }
+
+    //if (radius > 1) {
+    //    radius = radius - 1.0;
+    //    
+    //    const unsigned char kolory[7] = { 0, 43, 85, 128, 170, 213, 255 };
+
+    //    const double pikseleNaStopien = 2.0;
+    //    int krok = (int)(radius / pikseleNaStopien) % 12;
+    //    int numerKoloru = krok <= 6 ? krok : 12 - krok;
+    //    unsigned char kolor = kolory[numerKoloru];
+
+    //    drawRing(image, width, height, centerX, centerY, radius, alpha, kolor);
+    //}
+
+}
+
+static void drawRings(
+    unsigned char* image, int width, int height,
+    double centerX, double centerY,
+    double radius, unsigned char alpha, int krok)
+{
+    if (radius < 0.5)
+        return;
+
+    static const unsigned char kolory[7] = { 0, 43, 85, 128, 170, 213, 255 };
+
+    const int pixelPerStep = 2;
+    int indeks = ( krok / pixelPerStep ) % 12;
+    int numerKoloru = indeks <= 6 ? indeks : 12 - indeks;
+
+    int poziomAlpha = 256 - (int)lround(radius / 1.7);
+
+    if (poziomAlpha < 0) poziomAlpha = 0;
+    if (poziomAlpha > 255) poziomAlpha = 255;
+
+    alpha = (unsigned char)poziomAlpha;
+
+    drawRing(image, width, height, centerX, centerY, radius, alpha, kolory[numerKoloru]);
+    drawRings(image, width, height, centerX, centerY, radius - 1.0, alpha, krok + 1);
 }
 
 int __cdecl generateWave(
@@ -120,9 +156,7 @@ int __cdecl generateWave(
         return 1;
     }
 
-    const unsigned char kolory[7] = {
-    0, 43, 85, 128, 170, 213, 255
-    };
+    const unsigned char kolory[7] = { 0, 43, 85, 128, 170, 213, 255 };
 
     //const int poziomJasnosci = klatka / 2;
     //const unsigned char alpha = (unsigned char)(poziomJasnosci < 255 ? poziomJasnosci : 255);
@@ -134,18 +168,18 @@ int __cdecl generateWave(
     const double time = (double)klatka * krokCzasu;
     const double radius = time * predkoscDzwieku / rozmiarPiksela;
 
-    int poziomAlpha = 256 - (int)lround(radius/2.0);
+    //int poziomAlpha = 256 - (int)lround(radius/1.0);
 
-    if (poziomAlpha < 0) poziomAlpha = 0;
-    if (poziomAlpha > 255) poziomAlpha = 255;
+    //if (poziomAlpha < 0) poziomAlpha = 0;
+    //if (poziomAlpha > 255) poziomAlpha = 255;
 
-    const unsigned char alpha = (unsigned char)poziomAlpha;
+    //const unsigned char alpha = (unsigned char)poziomAlpha;
 
-    const double pikseleNaStopien = 2.0;
-    int krok = (int)(radius / pikseleNaStopien) % 12;
-    int numerKoloru = krok <= 6 ? krok : 12 - krok;
-    unsigned char kolor = kolory[numerKoloru];
+    //const double pikseleNaStopien = 2.0;
+    //int krok = (int)(radius / pikseleNaStopien) % 12;
+    //int numerKoloru = krok <= 6 ? krok : 12 - krok;
+    //unsigned char kolor = kolory[numerKoloru];
 
-    drawRing(obraz, szerokosc, wysokosc, centerX, centerY, radius, alpha, kolor);
+    drawRings(obraz, szerokosc, wysokosc, centerX, centerY, radius, 0, 0);
     return 0;
 }
