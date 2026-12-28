@@ -441,6 +441,281 @@ w2drr_exit:
     ret
 w2_draw_rings ENDP
 
+; void applyWavePixelOpsAsm2(image, width, height, ops, count)
+; WavePixelOp layout: int x, int y, byte alpha, byte color, ushort reserved.
+applyWavePixelOpsAsm2 PROC
+    push rbp
+    mov rbp, rsp
+    ; Reserve enough space for w2_set_pixel's six stack arguments without
+    ; overlapping this procedure's saved locals.
+    sub rsp, 160
+
+    mov [rbp-8], rcx
+    mov [rbp-16], edx
+    mov [rbp-20], r8d
+    mov [rbp-32], r9
+    mov eax, DWORD PTR [rbp+30h]
+    mov [rbp-36], eax
+    mov DWORD PTR [rbp-40], 0
+
+w2apo_loop:
+    mov eax, [rbp-40]
+    cmp eax, [rbp-36]
+    jge w2apo_done
+
+    movsxd rax, DWORD PTR [rbp-40]
+    imul rax, 12
+    add rax, [rbp-32]
+    mov [rbp-48], rax
+
+    mov rcx, [rbp-8]
+    mov edx, [rbp-16]
+    mov r8d, [rbp-20]
+    mov r9d, DWORD PTR [rax]
+    mov eax, DWORD PTR [rax+4]
+    mov DWORD PTR [rsp+20h], eax
+    mov rax, [rbp-48]
+    movzx eax, BYTE PTR [rax+8]
+    mov BYTE PTR [rsp+28h], al
+    movsd xmm0, QWORD PTR [w2_one]
+    movsd QWORD PTR [rsp+30h], xmm0
+    mov rax, [rbp-48]
+    movzx eax, BYTE PTR [rax+9]
+    mov BYTE PTR [rsp+38h], al
+    mov DWORD PTR [rsp+40h], 0
+    mov eax, [rbp-20]
+    mov DWORD PTR [rsp+48h], eax
+    call w2_set_pixel
+
+    inc DWORD PTR [rbp-40]
+    jmp w2apo_loop
+
+w2apo_done:
+    mov rsp, rbp
+    pop rbp
+    ret
+applyWavePixelOpsAsm2 ENDP
+
+; int generateRingOpsAsm2(width, height, centerX, centerY, radius,
+;     alpha, color, output, capacity, written)
+; WavePixelOp layout is 12 bytes: x, y, alpha, color, reserved.
+generateRingOpsAsm2 PROC
+    push rbp
+    mov rbp, rsp
+    sub rsp, 256
+
+    mov [rbp-8], ecx
+    mov [rbp-12], edx
+    movsd QWORD PTR [rbp-24], xmm2
+    movsd QWORD PTR [rbp-32], xmm3
+    movsd xmm0, QWORD PTR [rbp+30h]
+    movsd QWORD PTR [rbp-40], xmm0
+    movzx eax, BYTE PTR [rbp+38h]
+    mov [rbp-44], eax
+    movzx eax, BYTE PTR [rbp+40h]
+    mov [rbp-48], eax
+    mov rax, QWORD PTR [rbp+48h]
+    mov [rbp-56], rax
+    mov eax, DWORD PTR [rbp+50h]
+    mov [rbp-60], eax
+    mov rax, QWORD PTR [rbp+58h]
+    mov [rbp-68], rax
+    mov DWORD PTR [rbp-72], 0
+    mov DWORD PTR [rbp-184], 0
+
+    cmp DWORD PTR [rbp-8], 0
+    jle w2gro_error
+    cmp DWORD PTR [rbp-12], 0
+    jle w2gro_error
+    cmp QWORD PTR [rbp-68], 0
+    je w2gro_error
+    mov rax, [rbp-68]
+    mov DWORD PTR [rax], 0
+    cmp DWORD PTR [rbp-44], 0
+    je w2gro_success
+    cmp DWORD PTR [rbp-60], 0
+    jl w2gro_error
+    cmp QWORD PTR [rbp-56], 0
+    je w2gro_error
+    movsd xmm0, QWORD PTR [rbp-40]
+    comisd xmm0, QWORD PTR [w2_zero]
+    jb w2gro_error
+
+    movsd xmm0, QWORD PTR [rbp-40]
+    mov rax, 3FE0000000000000h
+    movq xmm1, rax
+    comisd xmm0, xmm1
+    jae w2gro_setup
+
+    movsd xmm0, QWORD PTR [rbp-24]
+    call lround
+    mov [rbp-156], eax
+    movsd xmm0, QWORD PTR [rbp-32]
+    call lround
+    mov [rbp-160], eax
+    mov DWORD PTR [rbp-184], 1
+    jmp w2gro_emit
+
+w2gro_setup:
+    mov DWORD PTR [rbp-184], 0
+    movsd xmm0, QWORD PTR [rbp-24]
+    movsd QWORD PTR [rbp-240], xmm0
+    movsd xmm0, QWORD PTR [rbp-32]
+    movsd QWORD PTR [rbp-216], xmm0
+    mov DWORD PTR [rbp-140], 1
+    mov DWORD PTR [rbp-144], 1
+
+    movsd xmm0, QWORD PTR [rbp-24]
+    subsd xmm0, QWORD PTR [rbp-40]
+    comisd xmm0, QWORD PTR [w2_zero]
+    ja w2gro_right
+    movsd xmm0, QWORD PTR [rbp-24]
+    xorpd xmm1, xmm1
+    subsd xmm1, xmm0
+    movsd QWORD PTR [rbp-232], xmm1
+    inc DWORD PTR [rbp-140]
+
+w2gro_right:
+    cvtsi2sd xmm1, DWORD PTR [rbp-8]
+    subsd xmm1, QWORD PTR [w2_one]
+    movsd xmm0, QWORD PTR [rbp-24]
+    addsd xmm0, QWORD PTR [rbp-40]
+    comisd xmm0, xmm1
+    jb w2gro_top
+    mulsd xmm1, QWORD PTR [w2_two]
+    subsd xmm1, QWORD PTR [rbp-24]
+    mov eax, [rbp-140]
+    movsd QWORD PTR [rbp-240+rax*8], xmm1
+    inc DWORD PTR [rbp-140]
+
+w2gro_top:
+    movsd xmm0, QWORD PTR [rbp-32]
+    subsd xmm0, QWORD PTR [rbp-40]
+    comisd xmm0, QWORD PTR [w2_zero]
+    ja w2gro_bottom
+    movsd xmm1, QWORD PTR [rbp-32]
+    xorpd xmm0, xmm0
+    subsd xmm0, xmm1
+    movsd QWORD PTR [rbp-208], xmm0
+    inc DWORD PTR [rbp-144]
+
+w2gro_bottom:
+    cvtsi2sd xmm1, DWORD PTR [rbp-12]
+    subsd xmm1, QWORD PTR [w2_one]
+    movsd xmm0, QWORD PTR [rbp-32]
+    addsd xmm0, QWORD PTR [rbp-40]
+    comisd xmm0, xmm1
+    jb w2gro_angle_setup
+    mulsd xmm1, QWORD PTR [w2_two]
+    subsd xmm1, QWORD PTR [rbp-32]
+    mov eax, [rbp-144]
+    movsd QWORD PTR [rbp-216+rax*8], xmm1
+    inc DWORD PTR [rbp-144]
+
+w2gro_angle_setup:
+    movsd xmm0, QWORD PTR [w2_one]
+    divsd xmm0, QWORD PTR [rbp-40]
+    movsd QWORD PTR [rbp-80], xmm0
+    mov DWORD PTR [rbp-152], 0
+
+w2gro_copy_y:
+    mov eax, [rbp-152]
+    cmp eax, [rbp-144]
+    jge w2gro_success
+    mov DWORD PTR [rbp-148], 0
+
+w2gro_copy_x:
+    mov eax, [rbp-148]
+    cmp eax, [rbp-140]
+    jge w2gro_next_y
+    movsd xmm0, QWORD PTR [rbp-216+rax*8]
+    movsd QWORD PTR [rbp-176], xmm0
+    movsd xmm0, QWORD PTR [w2_zero]
+    movsd QWORD PTR [rbp-88], xmm0
+
+w2gro_angle:
+    movsd xmm0, QWORD PTR [rbp-88]
+    comisd xmm0, QWORD PTR [w2_two_pi]
+    jae w2gro_next_x
+    movsd xmm0, QWORD PTR [rbp-88]
+    call cos
+    mulsd xmm0, QWORD PTR [rbp-40]
+    mov eax, [rbp-148]
+    addsd xmm0, QWORD PTR [rbp-240+rax*8]
+    call lround
+    mov [rbp-156], eax
+
+    movsd xmm0, QWORD PTR [rbp-88]
+    call sin
+    mulsd xmm0, QWORD PTR [rbp-40]
+    addsd xmm0, QWORD PTR [rbp-176]
+    call lround
+    mov [rbp-160], eax
+
+w2gro_emit:
+    mov eax, [rbp-156]
+    test eax, eax
+    js w2gro_advance
+    cmp eax, [rbp-8]
+    jge w2gro_advance
+    mov eax, [rbp-160]
+    test eax, eax
+    js w2gro_advance
+    cmp eax, [rbp-12]
+    jge w2gro_advance
+    mov eax, [rbp-72]
+    cmp eax, [rbp-60]
+    jge w2gro_error
+    movsxd rax, DWORD PTR [rbp-72]
+    imul rax, 12
+    add rax, [rbp-56]
+    mov edx, [rbp-156]
+    mov DWORD PTR [rax], edx
+    mov edx, [rbp-160]
+    mov DWORD PTR [rax+4], edx
+    mov edx, [rbp-44]
+    mov BYTE PTR [rax+8], dl
+    mov edx, [rbp-48]
+    mov BYTE PTR [rax+9], dl
+    mov WORD PTR [rax+10], 0
+    inc DWORD PTR [rbp-72]
+
+w2gro_advance:
+    cmp DWORD PTR [rbp-184], 0
+    jne w2gro_success
+    movsd xmm0, QWORD PTR [rbp-88]
+    addsd xmm0, QWORD PTR [rbp-80]
+    movsd QWORD PTR [rbp-88], xmm0
+    jmp w2gro_angle
+
+w2gro_next_x:
+    inc DWORD PTR [rbp-148]
+    jmp w2gro_copy_x
+w2gro_next_y:
+    inc DWORD PTR [rbp-152]
+    jmp w2gro_copy_y
+
+w2gro_success:
+    mov rax, [rbp-68]
+    mov edx, [rbp-72]
+    mov DWORD PTR [rax], edx
+    xor eax, eax
+    jmp w2gro_exit
+
+w2gro_error:
+    mov rax, [rbp-68]
+    test rax, rax
+    jz w2gro_return_error
+    mov edx, [rbp-72]
+    mov DWORD PTR [rax], edx
+w2gro_return_error:
+    mov eax, 1
+w2gro_exit:
+    mov rsp, rbp
+    pop rbp
+    ret
+generateRingOpsAsm2 ENDP
+
 ; int generateWaveAsm2(...), same arguments and validation as generateWave.
 generateWaveAsm2 PROC
     push rbp
