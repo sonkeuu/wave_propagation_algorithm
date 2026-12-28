@@ -193,3 +193,26 @@ int __cdecl generateWave(unsigned char* obraz, int szerokosc, int wysokosc, int 
 
     return 0;
 }
+
+
+
+.code
+
+calculateWavePhase PROC
+    mov rax, rcx
+
+    mov eax, edx
+    mov r10d, r8d
+    mov r11d, r9d
+
+    movsd xmm0, QWORD PTR [rsp+28h]
+    movsd xmm1, QWORD PTR [rsp+30h]
+    movsd xmm2, QWORD PTR [rsp+38h]
+    movsd xmm3, QWORD PTR [rsp+40h]
+
+
+
+    ret
+calculateWavePhase ENDP
+
+END

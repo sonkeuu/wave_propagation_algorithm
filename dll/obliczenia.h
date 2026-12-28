@@ -11,7 +11,8 @@ extern "C" {
 #endif
 
 OBLICZENIA_API int __cdecl generateWave(unsigned char* obraz, int szerokosc, int wysokosc, int numerKlatki, double krokCzasu,
-    double rozmiarPiksela, double czestotliwosc, double predkoscDzwieku, double x_location, double y_location);
+    double rozmiarPiksela, double czestotliwosc, double predkoscDzwieku, double x_location, double y_location,
+    int threadStart, int threadEnd);
 
 #ifdef __cplusplus
 }

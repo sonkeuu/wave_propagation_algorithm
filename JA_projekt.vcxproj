@@ -151,6 +151,11 @@
       <LinkLibraryDependencies>true</LinkLibraryDependencies>
       <UseLibraryDependencyInputs>false</UseLibraryDependencyInputs>
     </ProjectReference>
+    <ProjectReference Include="ObliczeniaDLLAsm\ObliczeniaDLLAsm.vcxproj">
+      <Project>{D5FE1094-9CD7-4873-85E4-0A02BA2EBF6E}</Project>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+      <UseLibraryDependencyInputs>false</UseLibraryDependencyInputs>
+    </ProjectReference>
   </ItemGroup>
   <ItemGroup>
     <Text Include="file.txt" />

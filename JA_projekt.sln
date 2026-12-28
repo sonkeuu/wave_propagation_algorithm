@@ -7,7 +7,7 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "JA_projekt", "JA_projekt.vc
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ObliczeniaDLL", "ObliczeniaDLL.vcxproj", "{A937B34D-52C7-4DFC-92C1-2CB7CA14F35A}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ObliczeniaDLLAsm", "..\ObliczeniaDLLAsm\ObliczeniaDLLAsm.vcxproj", "{D5FE1094-9CD7-4873-85E4-0A02BA2EBF6E}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ObliczeniaDLLAsm", "ObliczeniaDLLAsm\ObliczeniaDLLAsm.vcxproj", "{D5FE1094-9CD7-4873-85E4-0A02BA2EBF6E}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

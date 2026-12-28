@@ -3,18 +3,15 @@
 #include <stddef.h>
 
 static void setBlackPixel(unsigned char* image, int width, int height, int x, int y, 
-    unsigned char alpha, double radius, unsigned char kolor)
+    unsigned char alpha, double radius, unsigned char kolor, int threadStart, int threadEnd)
 {
-    if (x < 0 || x >= width || y < 0 || y >= height) {
+    if (x < 0 || x >= width || y < threadStart || y >= threadEnd || y < 0 || y >= height) {
         return;
     }
 
     if (alpha == 0) {
         return;
     }
-
-
-    //image[(size_t)y * (size_t)width + (size_t)x] = 0;
 
     size_t index = ((size_t)y * (size_t)width + (size_t)x) * 4;
 
@@ -72,12 +69,14 @@ static void drawRing(
     double centerY,
     double radius, 
     unsigned char alpha,
-    unsigned char kolor)
+    unsigned char kolor,
+    int threadStart, 
+    int threadEnd)
 {
     const double pi = 3.1416;
 
     if (radius < 0.5) {
-        setBlackPixel(image, width, height, (int)lround(centerX), (int)lround(centerY), alpha, radius, kolor);
+        setBlackPixel(image, width, height, (int)lround(centerX), (int)lround(centerY), alpha, radius, kolor, threadStart, threadEnd);
         return;
     }
 
@@ -156,7 +155,7 @@ static void drawRing(
                     sourceY + radius * sin(angle));
 
                 setBlackPixel(image, width, height,
-                    x, y, alpha, radius, kolor);
+                    x, y, alpha, radius, kolor, threadStart, threadEnd);
             }
         }
     }
@@ -179,7 +178,7 @@ static void drawRing(
 static void drawRings(
     unsigned char* image, int width, int height,
     double centerX, double centerY,
-    double radius, unsigned char alpha, int krok)
+    double radius, unsigned char alpha, int krok, int threadStart, int threadEnd)
 {
     if (radius < 0.5)
         return;
@@ -190,7 +189,7 @@ static void drawRings(
     int indeks = ( krok / pixelPerStep ) % 12;
     int numerKoloru = indeks <= 6 ? indeks : 12 - indeks;
 
-    int poziomAlpha = 256 - (int)lround(radius / 2.0);
+    int poziomAlpha = 256 - (int)lround(radius / 2.2);
 
     if (poziomAlpha < 0) poziomAlpha = 0;
     if (poziomAlpha > 255) poziomAlpha = 255;
@@ -198,9 +197,9 @@ static void drawRings(
     alpha = (unsigned char)poziomAlpha;
 
     if (alpha > 0) {
-        drawRing(image, width, height, centerX, centerY, radius, alpha, kolory[numerKoloru]);
+        drawRing(image, width, height, centerX, centerY, radius, alpha, kolory[numerKoloru], threadStart, threadEnd);
     }
-    drawRings(image, width, height, centerX, centerY, radius - 1.0, alpha, krok + 1);
+    drawRings(image, width, height, centerX, centerY, radius - 1.0, alpha, krok + 1, threadStart, threadEnd);
 }
 
 int __cdecl generateWave(
@@ -213,7 +212,9 @@ int __cdecl generateWave(
     double czestotliwosc,
     double predkoscDzwieku,
     double x_location,
-    double y_location)
+    double y_location,
+    int threadStart, 
+    int threadEnd)
 {
 
     if (obraz == NULL || szerokosc <= 0 || wysokosc <= 0 || klatka < 0 ||
@@ -246,6 +247,6 @@ int __cdecl generateWave(
     //int numerKoloru = krok <= 6 ? krok : 12 - krok;
     //unsigned char kolor = kolory[numerKoloru];
 
-    drawRings(obraz, szerokosc, wysokosc, x_location, y_location, radius, 0, 0);
+    drawRings(obraz, szerokosc, wysokosc, x_location, y_location, radius, 0, 0, threadStart, threadEnd);
     return 0;
 }
