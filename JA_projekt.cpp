@@ -258,7 +258,7 @@ double measureTime(Funkcja funkcja)
 }
 
 int main(int argc, char** argv) {
-    WaveBackend backend = WaveBackend::Asm;
+    WaveBackend backend = WaveBackend::C;
     if (argc > 1) {
         const std::string option = argv[1];
         if (option == "--asm") backend = WaveBackend::Asm;
@@ -300,7 +300,7 @@ int main(int argc, char** argv) {
             return 1;
         }
 
-        if (numerKlatki % 25 == 0) {
+        if (numerKlatki % 50 == 0) {
             std::cout << "Backend: " << (backend == WaveBackend::C ? "C" : "ASM")
                 << " | Klatka: " << numerKlatki << " | Czas generowania: "
                 << czasFali << " ms | Watki: " << liczbaWatkow << '\n';
