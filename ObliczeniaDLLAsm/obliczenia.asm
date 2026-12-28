@@ -17,23 +17,11 @@ kolory BYTE 0, 43, 85, 128, 170, 213, 255
 
 .code
 
-; ============================================================
-; setBlackPixel
-;
-; void setBlackPixel(
-;   unsigned char* image, int width, int height,
-;   int x, int y, unsigned char alpha,
-;   double radius, unsigned char kolor,
-;   int threadStart, int threadEnd
-; )
-; ============================================================
-
 setBlackPixel PROC
 
     push rbp
     mov rbp, rsp
-    ; 32 bajty shadow space dla wywolan lround, oddzielone od zmiennych lokalnych.
-    sub rsp, 160
+    sub rsp, 48
 
     mov [rbp-8], rcx
     mov [rbp-16], edx
@@ -43,48 +31,28 @@ setBlackPixel PROC
     mov eax, DWORD PTR [rbp+30h]
     mov [rbp-28], eax
 
-    movzx eax, BYTE PTR [rbp+38h]
+    mov eax, DWORD PTR [rbp+50h]
     mov [rbp-32], eax
 
-    movsd xmm0, QWORD PTR [rbp+40h]
-    movsd QWORD PTR [rbp-48], xmm0
-
-    movzx eax, BYTE PTR [rbp+48h]
-    mov [rbp-52], eax
-
-    mov eax, DWORD PTR [rbp+50h]
-    mov [rbp-56], eax
-
     mov eax, DWORD PTR [rbp+58h]
-    mov [rbp-60], eax
+    mov [rbp-36], eax
 
-    ; Sprawdzenie granic obrazu
 
     mov eax, [rbp-24]
     test eax, eax
     js sbp_exit
-
     cmp eax, [rbp-16]
     jge sbp_exit
 
     mov eax, [rbp-28]
-    cmp eax, [rbp-56]
+    cmp eax, [rbp-32]
     jl sbp_exit
-
-    cmp eax, [rbp-60]
+    cmp eax, [rbp-36]
     jge sbp_exit
-
     test eax, eax
     js sbp_exit
-
     cmp eax, [rbp-20]
     jge sbp_exit
-
-    cmp DWORD PTR [rbp-32], 0
-    je sbp_exit
-
-    ; Obliczenie indeksu piksela:
-    ; ((y * width) + x) * 4
 
     movsxd rax, DWORD PTR [rbp-28]
     movsxd rdx, DWORD PTR [rbp-16]
@@ -95,137 +63,12 @@ setBlackPixel PROC
 
     mov rcx, [rbp-8]
     add rcx, rax
-    mov [rbp-64], rcx
-
-    ; srcA = alpha / 255.0
-
-    cvtsi2sd xmm0, DWORD PTR [rbp-32]
-    divsd xmm0, QWORD PTR [const255]
-    movsd QWORD PTR [rbp-72], xmm0
-
-    ; dstA = image[index + 3] / 255.0
-
-    movzx eax, BYTE PTR [rcx+3]
-    cvtsi2sd xmm1, eax
-    divsd xmm1, QWORD PTR [const255]
-    movsd QWORD PTR [rbp-80], xmm1
-
-    ; outA = srcA + dstA * (1 - srcA)
-
-    movsd xmm0, QWORD PTR [one]
-    subsd xmm0, QWORD PTR [rbp-72]
-
-    mulsd xmm0, QWORD PTR [rbp-80]
-    addsd xmm0, QWORD PTR [rbp-72]
-
-    movsd QWORD PTR [rbp-88], xmm0
-
-    ; if (outA <= 0) return
-
-    comisd xmm0, QWORD PTR [zero]
-    jbe sbp_exit
-
-    ; t = kolor / 255.0
-
-    cvtsi2sd xmm0, DWORD PTR [rbp-52]
-    divsd xmm0, QWORD PTR [const255]
-    movsd QWORD PTR [rbp-96], xmm0
-
-    ; P�tla kana��w B, G, R
-
-    mov DWORD PTR [rbp-104], 0
-
-sbp_channel_loop:
-
-    cmp DWORD PTR [rbp-104], 3
-    jge sbp_alpha
-
-    ; kolorKanalu =
-    ; (1-t) * czerwony[c] + t * jasnoniebieski[c]
-
-    mov eax, [rbp-104]
-
-    cmp eax, 0
-    jne sbp_channel_one
-
-    mov DWORD PTR [rbp-108], 50
-    mov DWORD PTR [rbp-112], 250
-    jmp sbp_interpolate
-
-sbp_channel_one:
-
-    cmp eax, 1
-    jne sbp_channel_two
-
-    mov DWORD PTR [rbp-108], 50
-    mov DWORD PTR [rbp-112], 206
-    jmp sbp_interpolate
-
-sbp_channel_two:
-
-    mov DWORD PTR [rbp-108], 255
-    mov DWORD PTR [rbp-112], 80
-
-sbp_interpolate:
-
-    cvtsi2sd xmm0, DWORD PTR [rbp-108]
-    movsd xmm1, QWORD PTR [one]
-    subsd xmm1, QWORD PTR [rbp-96]
-    mulsd xmm0, xmm1
-
-    cvtsi2sd xmm1, DWORD PTR [rbp-112]
-    mulsd xmm1, QWORD PTR [rbp-96]
-
-    addsd xmm0, xmm1
-    movsd QWORD PTR [rbp-120], xmm0
-
-    ; wynik =
-    ; (kolorKanalu * srcA +
-    ; dst * dstA * (1-srcA)) / outA
-
-    movsd xmm0, QWORD PTR [rbp-120]
-    mulsd xmm0, QWORD PTR [rbp-72]
-
-    mov rcx, [rbp-64]
-    mov eax, [rbp-104]
-
-    movzx edx, BYTE PTR [rcx+rax]
-    cvtsi2sd xmm1, edx
-
-    mulsd xmm1, QWORD PTR [rbp-80]
-
-    movsd xmm2, QWORD PTR [one]
-    subsd xmm2, QWORD PTR [rbp-72]
-
-    mulsd xmm1, xmm2
-    addsd xmm0, xmm1
-
-    divsd xmm0, QWORD PTR [rbp-88]
-
-    call lround
-
-    mov rcx, [rbp-64]
-    mov edx, [rbp-104]
-
-    mov BYTE PTR [rcx+rdx], al
-
-    inc DWORD PTR [rbp-104]
-    jmp sbp_channel_loop
-
-sbp_alpha:
-
-    ; image[index + 3] = lround(outA * 255)
-
-    movsd xmm0, QWORD PTR [rbp-88]
-    mulsd xmm0, QWORD PTR [const255]
-
-    call lround
-
-    mov rcx, [rbp-64]
-    mov BYTE PTR [rcx+3], al
+    mov BYTE PTR [rcx], 0
+    mov BYTE PTR [rcx+1], 0
+    mov BYTE PTR [rcx+2], 255
+    mov BYTE PTR [rcx+3], 255
 
 sbp_exit:
-
     mov rsp, rbp
     pop rbp
     ret
@@ -233,18 +76,12 @@ sbp_exit:
 setBlackPixel ENDP
 
 
-; ============================================================
-; drawRing
-; ============================================================
-
 drawRing PROC
 
     push rbp
     mov rbp, rsp
-    ; 80 bajtow obszaru argumentow wyjsciowych dla setBlackPixel.
     sub rsp, 288
 
-    ; Zachowanie argument�w
 
     mov [rbp-8], rcx
     mov [rbp-16], edx
@@ -271,7 +108,34 @@ drawRing PROC
     mov eax, DWORD PTR [rbp+58h]
     mov [rbp-64], eax
 
-    ; radius < 0.5
+    ; Diagnostic marker for entry/arguments: green pixel at the supplied center.
+    cvttsd2si eax, xmm3
+    mov [rbp-168], eax
+    cvttsd2si eax, QWORD PTR [rbp-40]
+    mov [rbp-172], eax
+    mov eax, [rbp-168]
+    cmp eax, 0
+    jl dr_normal
+    cmp eax, [rbp-16]
+    jge dr_normal
+    mov eax, [rbp-172]
+    cmp eax, 0
+    jl dr_normal
+    cmp eax, [rbp-20]
+    jge dr_normal
+    movsxd rax, DWORD PTR [rbp-172]
+    movsxd rdx, DWORD PTR [rbp-16]
+    imul rax, rdx
+    movsxd rdx, DWORD PTR [rbp-168]
+    add rax, rdx
+    shl rax, 2
+    mov rcx, [rbp-8]
+    add rcx, rax
+    mov BYTE PTR [rcx], 0
+    mov BYTE PTR [rcx+1], 255
+    mov BYTE PTR [rcx+2], 0
+    mov BYTE PTR [rcx+3], 255
+
 
     movsd xmm0, QWORD PTR [rbp-48]
     movsd xmm1, QWORD PTR [zero]
@@ -283,7 +147,6 @@ drawRing PROC
     comisd xmm0, xmm1
     jae dr_normal
 
-    ; Rysowanie pojedynczego piksela
 
     movsd xmm0, QWORD PTR [rbp-32]
     call lround
@@ -302,15 +165,11 @@ drawRing PROC
     mov eax, [rbp-72]
     mov DWORD PTR [rsp+28h], eax
 
-    ; setBlackPixel ma 10 argument�w.
-    ; Wywo�anie z argumentami umieszczonymi zgodnie z ABI
-    ; jest realizowane w dalszej cz�ci funkcji.
 
     jmp dr_single
 
 dr_normal:
 
-    ; centersX[3], centersY[3]
 
     movsd xmm0, QWORD PTR [rbp-32]
     movsd QWORD PTR [rbp-208], xmm0
@@ -321,7 +180,6 @@ dr_normal:
     mov DWORD PTR [rbp-76], 1
     mov DWORD PTR [rbp-80], 1
 
-    ; Lewa kraw�d�
 
     movsd xmm0, QWORD PTR [rbp-32]
     subsd xmm0, QWORD PTR [rbp-48]
@@ -339,7 +197,6 @@ dr_normal:
 
 dr_right:
 
-    ; Prawa kraw�d�
 
     cvtsi2sd xmm1, DWORD PTR [rbp-16]
     subsd xmm1, QWORD PTR [one]
@@ -359,7 +216,6 @@ dr_right:
 
 dr_top:
 
-    ; G�rna kraw�d�
 
     movsd xmm0, QWORD PTR [rbp-40]
     subsd xmm0, QWORD PTR [rbp-48]
@@ -377,7 +233,6 @@ dr_top:
 
 dr_bottom:
 
-    ; Dolna kraw�d�
 
     cvtsi2sd xmm1, DWORD PTR [rbp-20]
     subsd xmm1, QWORD PTR [one]
@@ -397,7 +252,6 @@ dr_bottom:
 
 dr_prepare:
 
-    ; angleStep = 1.0 / radius
 
     movsd xmm0, QWORD PTR [one]
     divsd xmm0, QWORD PTR [rbp-48]
@@ -425,7 +279,6 @@ dr_copy_x:
     movsd xmm0, QWORD PTR [rbp-208+rax*8]
     movsd QWORD PTR [rbp-144], xmm0
 
-    ; angle = 0
 
     xorpd xmm0, xmm0
     movsd QWORD PTR [rbp-152], xmm0
@@ -439,8 +292,6 @@ dr_angle:
     comisd xmm0, xmm1
     jae dr_next_x
 
-    ; x = lround(sourceX + radius * cos(angle))
-
     movsd xmm0, QWORD PTR [rbp-152]
     call cos
 
@@ -450,7 +301,6 @@ dr_angle:
     call lround
     mov [rbp-160], eax
 
-    ; y = lround(sourceY + radius * sin(angle))
 
     movsd xmm0, QWORD PTR [rbp-152]
     call sin
@@ -461,7 +311,6 @@ dr_angle:
     call lround
     mov [rbp-164], eax
 
-    ; Wywo�anie setBlackPixel
 
     mov rcx, [rbp-8]
     mov edx, [rbp-16]
@@ -488,7 +337,6 @@ dr_angle:
 
     call setBlackPixel
 
-    ; angle += angleStep
 
     movsd xmm0, QWORD PTR [rbp-152]
     addsd xmm0, QWORD PTR [rbp-88]
@@ -508,7 +356,6 @@ dr_next_y:
 
 dr_single:
 
-    ; Pojedynczy piksel dla radius < 0.5
 
     mov rcx, [rbp-8]
     mov edx, [rbp-16]
@@ -544,16 +391,11 @@ dr_exit:
 drawRing ENDP
 
 
-; ============================================================
-; drawRings
-; ============================================================
-
 drawRings PROC
 
     push rbp
     mov rbp, rsp
-    ; Rezerwacja obszaru wyjsciowego (shadow space + argumenty stosowe)
-    ; bez nakladania go na zmienne lokalne.
+
     sub rsp, 160
 
     mov [rbp-8], rcx
@@ -580,7 +422,6 @@ drawRings PROC
     mov eax, DWORD PTR [rbp+58h]
     mov [rbp-68], eax
 
-    ; radius < 0.5
 
     movsd xmm0, QWORD PTR [rbp-48]
     mov rax, 3FE0000000000000h
@@ -588,7 +429,6 @@ drawRings PROC
     comisd xmm0, xmm1
     jb drr_exit
 
-    ; indeks = (krok / 3) % 12
 
     mov eax, [rbp-60]
     cdq
@@ -601,7 +441,6 @@ drawRings PROC
 
     mov eax, edx
 
-    ; numerKoloru = indeks <= 6 ? indeks : 12-indeks
 
     cmp eax, 6
     jle drr_color
@@ -612,16 +451,12 @@ drawRings PROC
 
 drr_color:
 
-    ; Wartosc koloru odpowiada zaokragleniu indeksu * 255 / 6.
-    ; Obliczenie w rejestrach unika absolutnej relokacji adresu tablicy w x64.
     imul eax, eax, 255
     add eax, 3
     xor edx, edx
     mov ecx, 6
     div ecx
     mov [rbp-72], eax
-
-    ; poziomAlpha = 256 - lround(radius / 2.2)
 
     movsd xmm0, QWORD PTR [rbp-48]
     divsd xmm0, QWORD PTR [const2_2]
@@ -630,7 +465,6 @@ drr_color:
     mov ecx, 256
     sub ecx, eax
 
-    ; ograniczenie 0-255
 
     test ecx, ecx
     jns drr_alpha_max
@@ -647,8 +481,6 @@ drr_alpha_max:
 drr_alpha_done:
 
     mov [rbp-56], ecx
-
-    ; if (alpha > 0) drawRing(...)
 
     test ecx, ecx
     jle drr_recurse
@@ -680,7 +512,6 @@ drr_alpha_done:
 
 drr_recurse:
 
-    ; drawRings(radius-1, krok+1)
 
     mov rcx, [rbp-8]
     mov edx, [rbp-16]
@@ -718,62 +549,44 @@ drr_exit:
 drawRings ENDP
 
 
-; ============================================================
-; generateWaveAsm
-; ============================================================
-
 generateWaveAsm PROC
 
     push rbp
     mov rbp, rsp
-    ; drawRings wymaga 80 bajtow obszaru argumentow wyjsciowych.
     sub rsp, 176
 
-    ; image
     mov [rbp-8], rcx
 
-    ; width
     mov [rbp-16], edx
 
-    ; height
     mov [rbp-20], r8d
 
-    ; frame
     mov [rbp-24], r9d
 
-    ; krokCzasu
     movsd xmm0, QWORD PTR [rbp+30h]
     movsd QWORD PTR [rbp-32], xmm0
 
-    ; rozmiarPiksela
     movsd xmm0, QWORD PTR [rbp+38h]
     movsd QWORD PTR [rbp-40], xmm0
 
-    ; czestotliwosc
     movsd xmm0, QWORD PTR [rbp+40h]
     movsd QWORD PTR [rbp-48], xmm0
 
-    ; predkoscDzwieku
     movsd xmm0, QWORD PTR [rbp+48h]
     movsd QWORD PTR [rbp-56], xmm0
 
-    ; x_location
     movsd xmm0, QWORD PTR [rbp+50h]
     movsd QWORD PTR [rbp-64], xmm0
 
-    ; y_location
     movsd xmm0, QWORD PTR [rbp+58h]
     movsd QWORD PTR [rbp-72], xmm0
 
-    ; threadStart
     mov eax, DWORD PTR [rbp+60h]
     mov [rbp-76], eax
 
-    ; threadEnd
     mov eax, DWORD PTR [rbp+68h]
     mov [rbp-80], eax
 
-    ; Walidacja
 
     cmp QWORD PTR [rbp-8], 0
     je gw_error
@@ -787,70 +600,130 @@ generateWaveAsm PROC
     cmp DWORD PTR [rbp-24], 0
     jl gw_error
 
-    ; krokCzasu > 0
 
     movsd xmm0, QWORD PTR [rbp-32]
     comisd xmm0, QWORD PTR [zero]
     jbe gw_error
 
-    ; rozmiarPiksela > 0
 
     movsd xmm0, QWORD PTR [rbp-40]
     comisd xmm0, QWORD PTR [zero]
     jbe gw_error
 
-    ; czestotliwosc > 0
 
     movsd xmm0, QWORD PTR [rbp-48]
     comisd xmm0, QWORD PTR [zero]
     jbe gw_error
 
-    ; predkoscDzwieku > 0
 
     movsd xmm0, QWORD PTR [rbp-56]
     comisd xmm0, QWORD PTR [zero]
     jbe gw_error
 
-    ; time = (double)klatka * krokCzasu
+    ; Test 1: call the pixel writer directly at (10, 10).
+    mov rcx, [rbp-8]
+    mov edx, [rbp-16]
+    mov r8d, [rbp-20]
+    mov r9d, 10
+    mov DWORD PTR [rsp+20h], 10
+    mov BYTE PTR [rsp+28h], 255
+    movsd xmm0, QWORD PTR [zero]
+    movsd QWORD PTR [rsp+30h], xmm0
+    mov BYTE PTR [rsp+38h], 0
+    mov eax, [rbp-76]
+    mov DWORD PTR [rsp+40h], eax
+    mov eax, [rbp-80]
+    mov DWORD PTR [rsp+48h], eax
+    call setBlackPixel
 
-    cvtsi2sd xmm0, DWORD PTR [rbp-24]
-    mulsd xmm0, QWORD PTR [rbp-32]
-    movsd QWORD PTR [rbp-88], xmm0
+    mov eax, [rbp-20]
+    shr eax, 1
+    cmp eax, [rbp-76]
+    jl gw_no_marker
+    cmp eax, [rbp-80]
+    jge gw_no_marker
 
-    ; radius = time * predkoscDzwieku / rozmiarPiksela
+    movsxd rax, DWORD PTR [rbp-20]
+    shr rax, 1
+    movsxd rcx, DWORD PTR [rbp-16]
+    imul rax, rcx
+    movsxd rcx, DWORD PTR [rbp-16]
+    shr rcx, 1
+    add rax, rcx
+    shl rax, 2
+    mov rcx, [rbp-8]
+    add rcx, rax
+    mov BYTE PTR [rcx], 0
+    mov BYTE PTR [rcx+1], 0
+    mov BYTE PTR [rcx+2], 255
+    mov BYTE PTR [rcx+3], 255
 
-    mulsd xmm0, QWORD PTR [rbp-56]
-    divsd xmm0, QWORD PTR [rbp-40]
-    movsd QWORD PTR [rbp-96], xmm0
+gw_no_marker:
 
-    ; drawRings(
-    ; obraz, szerokosc, wysokosc,
-    ; x_location, y_location, radius,
-    ; 0, 0, threadStart, threadEnd
-    ; )
+    ; Diagnostic marker for the center arguments received from C++ (blue).
+    cvttsd2si ecx, QWORD PTR [rbp-64]
+    cvttsd2si eax, QWORD PTR [rbp-72]
+    cmp ecx, 0
+    jl gw_no_center_marker
+    cmp ecx, [rbp-16]
+    jge gw_no_center_marker
+    cmp eax, [rbp-76]
+    jl gw_no_center_marker
+    cmp eax, [rbp-80]
+    jge gw_no_center_marker
+    cmp eax, [rbp-20]
+    jge gw_no_center_marker
+    movsxd rax, eax
+    movsxd rdx, DWORD PTR [rbp-16]
+    imul rax, rdx
+    movsxd rdx, ecx
+    add rax, rdx
+    shl rax, 2
+    mov rcx, [rbp-8]
+    add rcx, rax
+    mov BYTE PTR [rcx], 255
+    mov BYTE PTR [rcx+1], 0
+    mov BYTE PTR [rcx+2], 0
+    mov BYTE PTR [rcx+3], 255
+
+gw_no_center_marker:
+
+
+    ; Test 2: from frame 1 onward, draw only one fixed ring.
+    ; This isolates drawRing from recursive drawRings.
+    cmp DWORD PTR [rbp-24], 1
+    jl gw_done
+
+    ; Yellow pixel means the frame gate was reached before call drawRing.
+    movsxd rax, DWORD PTR [rbp-16]
+    imul rax, 10
+    add rax, 40
+    shl rax, 2
+    mov rcx, [rbp-8]
+    add rcx, rax
+    mov BYTE PTR [rcx], 0
+    mov BYTE PTR [rcx+1], 255
+    mov BYTE PTR [rcx+2], 255
+    mov BYTE PTR [rcx+3], 255
 
     mov rcx, [rbp-8]
     mov edx, [rbp-16]
     mov r8d, [rbp-20]
-
     movsd xmm3, QWORD PTR [rbp-64]
-
     movsd xmm0, QWORD PTR [rbp-72]
     movsd QWORD PTR [rsp+20h], xmm0
-
-    movsd xmm0, QWORD PTR [rbp-96]
+    mov eax, 30
+    cvtsi2sd xmm0, eax
     movsd QWORD PTR [rsp+28h], xmm0
-
-    mov BYTE PTR [rsp+30h], 0
-    mov DWORD PTR [rsp+38h], 0
-
+    mov BYTE PTR [rsp+30h], 255
+    mov BYTE PTR [rsp+38h], 0
     mov eax, [rbp-76]
     mov DWORD PTR [rsp+40h], eax
-
     mov eax, [rbp-80]
     mov DWORD PTR [rsp+48h], eax
+    call drawRing
 
-    call drawRings
+gw_done:
 
     xor eax, eax
     jmp gw_exit

@@ -20,6 +20,20 @@ extern "C" __declspec(dllimport) int __cdecl generateWaveAsm(
     int threadStart,
     int threadEnd);
 
+extern "C" __declspec(dllimport) int __cdecl generateWaveAsm2(
+    unsigned char* obraz,
+    int szerokosc,
+    int wysokosc,
+    int numerKlatki,
+    double krokCzasu,
+    double rozmiarPiksela,
+    double czestotliwosc,
+    double predkoscDzwieku,
+    double x_location,
+    double y_location,
+    int threadStart,
+    int threadEnd);
+
 extern "C" __declspec(dllimport) int __cdecl generateWave(
     unsigned char* obraz,
     int szerokosc,
@@ -178,39 +192,6 @@ double DT = 0.0005; // tu czas
 double FREQUENCY = 500.0;
 double PI = 3.1416;
 
-//double measureTime(void (*funkcja)(unsigned char*, int, int),unsigned char* zakresPikseliPomiaru,int pikselePomiaru,
-//    unsigned int liczbaWatkow,int powtorzeniaPomiaru)
-//{
-//    const auto start = std::chrono::steady_clock::now();
-//
-//    for (int powtorzenie = 0; powtorzenie < powtorzeniaPomiaru; ++powtorzenie) {
-//
-//        std::vector<std::thread> watki;
-//        int poczatek = 0;
-//
-//        const int naWatek = pikselePomiaru / static_cast<int>(liczbaWatkow);
-//        const int reszta = pikselePomiaru % static_cast<int>(liczbaWatkow);
-//
-//        for (unsigned int i = 0; i < liczbaWatkow; ++i) {
-//
-//            const int ile = naWatek + (i < static_cast<unsigned int>(reszta) ? 1 : 0);
-//            const int koniec = poczatek + ile;
-//
-//            watki.emplace_back(funkcja, zakresPikseliPomiaru, poczatek, koniec);
-//            poczatek = koniec;
-//        }
-//
-//        for (auto& watek : watki) {
-//            watek.join();
-//        }
-//    }
-//
-//    const auto koniec = std::chrono::steady_clock::now();
-//    const auto czas = std::chrono::duration<double, std::milli>(koniec - start).count();
-//
-//    return czas;
-//}
-
 template<typename Funkcja>
 double measureTime(Funkcja funkcja)
 {
@@ -237,38 +218,6 @@ int main() {
 
     std::vector<unsigned char> buforPomiaru(pikselePomiaru, 0);
 
-    /*const double czasCpp = measureTime(setRangeCpp, buforPomiaru.data(), pikselePomiaru, liczbaWatkow, powtorzeniaPomiaru);
-    const double czasAsm = measureTime(setRange, buforPomiaru.data(), pikselePomiaru, liczbaWatkow, powtorzeniaPomiaru);
-
-    std::cout << "C++: " << czasCpp << " ms (" << powtorzeniaPomiaru << " powtorzen), watki: " << liczbaWatkow << std::endl;
-    std::cout << "ASM: " << czasAsm << " ms (" << powtorzeniaPomiaru << " powtorzen) , watki: " << liczbaWatkow << std::endl;
-
-    powtorzeniaPomiaru = 10;
-
-    const double czasCpp1 = measureTime(setRangeCpp, buforPomiaru.data(), pikselePomiaru, liczbaWatkow, powtorzeniaPomiaru);
-    const double czasAsm1 = measureTime(setRange, buforPomiaru.data(), pikselePomiaru, liczbaWatkow, powtorzeniaPomiaru);
-
-    std::cout << "\nC++: " << czasCpp1 << " ms (" << powtorzeniaPomiaru << " powtorzen), watki: " << liczbaWatkow << std::endl;
-    std::cout << "ASM: " << czasAsm1 << " ms (" << powtorzeniaPomiaru << " powtorzen) , watki: " << liczbaWatkow << std::endl;
-
-    powtorzeniaPomiaru = 1;
-    liczbaWatkow = 10;
-
-    const double czasCpp2 = measureTime(setRangeCpp, buforPomiaru.data(), pikselePomiaru, liczbaWatkow, powtorzeniaPomiaru);
-    const double czasAsm2 = measureTime(setRange, buforPomiaru.data(), pikselePomiaru, liczbaWatkow, powtorzeniaPomiaru);
-
-    std::cout << "\nC++: " << czasCpp2 << " ms (" << powtorzeniaPomiaru << " powtorzen), watki: " << liczbaWatkow << std::endl;
-    std::cout << "ASM: " << czasAsm2 << " ms (" << powtorzeniaPomiaru << " powtorzen) , watki: " << liczbaWatkow << std::endl;
-
-    liczbaWatkow = 10;
-    powtorzeniaPomiaru = 10;
-
-    const double czasCpp3 = measureTime(setRangeCpp, buforPomiaru.data(), pikselePomiaru, liczbaWatkow, powtorzeniaPomiaru);
-    const double czasAsm3 = measureTime(setRange, buforPomiaru.data(), pikselePomiaru, liczbaWatkow, powtorzeniaPomiaru);
-
-    std::cout << "\nC++: " << czasCpp3 << " ms (" << powtorzeniaPomiaru << " powtorzen), watki: " << liczbaWatkow << std::endl;
-    std::cout << "ASM: " << czasAsm3 << " ms (" << powtorzeniaPomiaru << " powtorzen) , watki: " << liczbaWatkow << std::endl;*/
-
 // wizualizacja 
     cv::Mat im(height, width, CV_8UC4, cv::Scalar(255, 255, 255, 255));
 
@@ -280,43 +229,7 @@ int main() {
 
     for (int numerKlatki = 0; ; ++numerKlatki) {
 
-        //const int status = generateWaveAsm(im.data, width, height, numerKlatki, DT, DX, FREQUENCY, C, centerX, centerY, threadStart, threadEnd);
-        //const double czasCpp3 = measureTime(drawRings(), buforPomiaru.data(), pikselePomiaru, liczbaWatkow, powtorzeniaPomiaru);
-
-        //if (status != 0) {
-        //    std::cerr << "Blad obliczania klatki" << std::endl;
-        //    return 1;
-        //}
         std::vector<int> statusy(liczbaWatkow);
-
-       /* double czasFali = measureTime([&]() {
-            std::vector<std::thread> watki;
-
-            for (int i = 0; i < liczbaWatkow; ++i)
-            {
-                int threadStart = height * i / liczbaWatkow;
-                int threadEnd = height * (i + 1) / liczbaWatkow;
-
-                watki.emplace_back([&, i, threadStart, threadEnd]()
-                    {
-                        statusy[i] = generateWaveAsm(
-                            im.data, width, height,
-                            numerKlatki, DT, DX, FREQUENCY,
-                            C, centerX, centerY,
-                            threadStart, threadEnd);
-                    });
-            }
-
-            for (auto& watek : watki) {
-                watek.join();
-            }});
-
-        for (int status : statusy) {
-            if (status != 0) {
-                std::cerr << "Blad generowania fali\n";
-                return 1;
-            }
-        }*/
 
         liczbaWatkow = 1;
         int status = 0;
@@ -331,10 +244,7 @@ int main() {
             std::cout << "Klatka: " << numerKlatki << " | Czas generowania: " << czasFali << " ms | Watki: " << liczbaWatkow << '\n';
         }
 
-        //cv::imshow("Fala akustyczna", im);
-
         cv::Mat wynik = applyAlphaSIMD(im);
-
         cv::imshow("Fala akustyczna", wynik);
 
         const int key = cv::waitKey(ms);
